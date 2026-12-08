@@ -1,0 +1,3 @@
+{"type":"runStarted","data":{"payloadSchema":"acp","acpProtocolVersion":1,"engine":"v3"}}
+{"type":"sessionUpdate","data":{"sessionId":"sess_00000000-0000-4000-8000-00000000e441","update":{"sessionUpdate":"session_info_update","_meta":{"kiro":{"turnStart":true,"kind":"turn_start","executionId":"doc-exec-2","turnId":"doc-exec-2"}}}}}
+{"type":"runError","data":{"sessionId":"sess_00000000-0000-4000-8000-00000000e441","stage":"prompt","message":"Too many requests, please wait before trying again.","errorType":"ThrottlingException","retryErrorType":"THROTTLING"}}

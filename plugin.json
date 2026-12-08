@@ -1,0 +1,17 @@
+{
+  "id": "ai_kiro",
+  "name": "AI Agent：Kiro CLI",
+  "version": "1.0.0",
+  "description": "为 AI 底座插件提供 Kiro CLI 适配：命令构造、stream-json（ACP 事件）解析与按会话 ID 原生续聊（服务 ai.provider.kiro）。",
+  "author": "TaskNexus",
+  "homepage": "https://github.com/TaskNexus/tasknexus-plugin-ai-kiro",
+  "icon": "icon-[ri--ghost-line]",
+  "min_platform_version": "1.0.0",
+  "sdk_version": "^2.7.0",
+  "backend": {
+    "entry": "tasknexus_ai_kiro.plugin:AiKiroPlugin",
+    "app_label": "",
+    "python_path": "backend",
+    "requirements": "backend/requirements.txt"
+  }
+}
