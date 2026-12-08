@@ -49,7 +49,17 @@ _METADATA: dict[str, Any] = {
     "default_executable": DEFAULT_EXECUTABLE,
     "supports_native_session": True,
     "supports_model_override": True,
+    "supports_dynamic_mcp": False,
     "suggested_models": ["auto", "claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5"],
+    "credential_fields": [
+        {
+            "key": "KIRO_API_KEY",
+            "label": "API Key",
+            "type": "secret",
+            "placeholder": "kiro_...",
+            "description": "留空则使用 Runner HOME 中的 CLI 登录态。",
+        },
+    ],
     "secret_env_keys": ["KIRO_API_KEY"],
     "option_fields": [
         {
@@ -198,6 +208,8 @@ class KiroProvider:
         trust_all = _option_bool(options.get("trust_all_tools"), "trust_all_tools")
         trust_tools = _trust_tools(options.get("trust_tools"))
 
+        if request.get("mcp_servers"):
+            raise ValueError(f"{DISPLAY_NAME} 暂不支持按次动态挂载 MCP 服务。")
         argv = [executable, "chat", "--no-interactive", "--v3", "--output-format", "stream-json"]
         if model:
             argv += ["--model", model]

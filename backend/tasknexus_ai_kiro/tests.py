@@ -78,6 +78,10 @@ class MetadataTests(unittest.TestCase):
         self.assertTrue(metadata["supports_model_override"])
         self.assertIn("auto", metadata["suggested_models"])
         self.assertEqual(metadata["secret_env_keys"], ["KIRO_API_KEY"])
+        self.assertEqual(
+            {field["key"]: field["type"] for field in metadata["credential_fields"]},
+            {"KIRO_API_KEY": "secret"},
+        )
         fields = {field["key"]: field for field in metadata["option_fields"]}
         self.assertEqual(fields["trust_all_tools"]["type"], "bool")
         self.assertIs(fields["trust_all_tools"]["default"], False)
@@ -398,6 +402,13 @@ class FinalizeTests(unittest.TestCase):
         provider = KiroProvider()
         _, state = _parse_lines([json.dumps({"type": "runError", "data": {"message": "boom"}})], provider)
         self.assertEqual(provider.finalize(1, "boom on stderr", state), [])
+
+
+    def test_dynamic_mcp_rejected_cleanly(self):
+        provider = KiroProvider()
+        self.assertFalse(provider.get_metadata()["supports_dynamic_mcp"])
+        with self.assertRaises(ValueError):
+            provider.build_command({"prompt": "hi", "mcp_servers": [{"name": "gat", "url": "http://x"}]})
 
 
 if __name__ == "__main__":
