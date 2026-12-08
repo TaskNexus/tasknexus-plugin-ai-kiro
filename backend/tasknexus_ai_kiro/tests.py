@@ -411,5 +411,26 @@ class FinalizeTests(unittest.TestCase):
             provider.build_command({"prompt": "hi", "mcp_servers": [{"name": "gat", "url": "http://x"}]})
 
 
+class ListModelsTests(unittest.TestCase):
+    def test_build_list_models_command_and_parse_json_output(self):
+        provider = KiroProvider()
+        self.assertEqual(
+            provider.build_list_models_command(""),
+            ["kiro-cli", "chat", "--v3", "--no-interactive", "--list-models", "--format", "json"],
+        )
+        stdout = json.dumps({
+            "models": [
+                {"id": "auto", "name": "Auto"},
+                {"modelId": "claude-sonnet-4.5"},
+                {"id": "auto"},
+            ]
+        })
+        self.assertEqual(provider.parse_models_output(stdout), ["auto", "claude-sonnet-4.5"])
+
+    def test_parse_plain_text_fallback(self):
+        stdout = "  auto - Auto\n  claude-opus-4.5 (default)\n"
+        self.assertEqual(KiroProvider().parse_models_output(stdout), ["auto", "claude-opus-4.5"])
+
+
 if __name__ == "__main__":
     unittest.main()

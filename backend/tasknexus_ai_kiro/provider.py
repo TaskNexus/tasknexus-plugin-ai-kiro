@@ -195,6 +195,44 @@ class KiroProvider:
     def build_version_command(self, executable: str) -> list[str]:
         return [str(executable or DEFAULT_EXECUTABLE), "--version"]
 
+    def build_list_models_command(self, executable: str) -> list[str]:
+        return [
+            str(executable or DEFAULT_EXECUTABLE),
+            "chat",
+            "--v3",
+            "--no-interactive",
+            "--list-models",
+            "--format",
+            "json",
+        ]
+
+    def parse_models_output(self, stdout: str, stderr: str = "") -> list[str]:
+        cleaned = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", stdout or "").strip()
+        if not cleaned:
+            return []
+        try:
+            payload = json.loads(cleaned)
+        except ValueError:
+            models: list[str] = []
+            for raw_line in cleaned.splitlines():
+                line = raw_line.strip().lstrip("-* ").strip()
+                match = re.match(r"^`?([A-Za-z0-9][A-Za-z0-9._:/-]{0,127})`?(?:\s|$|\()", line)
+                if match and match.group(1).lower() not in {"available", "models", "model", "name"}:
+                    models.append(match.group(1))
+            return list(dict.fromkeys(models))
+        items = payload.get("models") if isinstance(payload, dict) else payload
+        if not isinstance(items, list):
+            return []
+        models = []
+        for item in items:
+            if isinstance(item, str) and item.strip():
+                models.append(item.strip())
+            elif isinstance(item, dict):
+                model_id = str(item.get("id") or item.get("modelId") or item.get("model_id") or item.get("name") or "").strip()
+                if model_id:
+                    models.append(model_id)
+        return list(dict.fromkeys(models))
+
     def build_command(self, request: dict) -> dict:
         prompt = str(request.get("prompt") or "")
         executable = str(request.get("executable") or "").strip() or DEFAULT_EXECUTABLE
