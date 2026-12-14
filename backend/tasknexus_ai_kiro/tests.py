@@ -444,5 +444,39 @@ class ListModelsTests(unittest.TestCase):
         self.assertEqual(KiroProvider().parse_models_output(stdout), ["auto", "claude-opus-4.5"])
 
 
+class AuthTests(unittest.TestCase):
+    def test_auth_commands_and_parsers(self):
+        provider = KiroProvider()
+        self.assertEqual(
+            provider.build_auth_login_command(
+                "kiro-cli",
+                {"license": "pro", "identity_provider": "https://d-123.awsapps.com/start", "region": "us-east-1"},
+            ),
+            {
+                "argv": [
+                    "kiro-cli",
+                    "login",
+                    "--use-device-flow",
+                    "--license",
+                    "pro",
+                    "--identity-provider",
+                    "https://d-123.awsapps.com/start",
+                    "--region",
+                    "us-east-1",
+                ],
+                "use_pty": True,
+                "flow": "device_code",
+            },
+        )
+        self.assertEqual(provider.build_auth_status_command("kiro-cli"), ["kiro-cli", "whoami", "--format", "json"])
+        self.assertEqual(provider.build_auth_logout_command("kiro-cli"), ["kiro-cli", "logout"])
+        parsed = provider.parse_auth_output("Open https://device.sso.us-east-1.amazonaws.com/ and enter code ABCD-EFGH")
+        self.assertEqual(parsed["auth_url"], "https://device.sso.us-east-1.amazonaws.com/")
+        self.assertEqual(parsed["user_code"], "ABCD-EFGH")
+        status = provider.parse_auth_status(0, json.dumps({"email": "kiro@example.com"}), "")
+        self.assertTrue(status["logged_in"])
+        self.assertEqual(status["account"], "kiro@example.com")
+
+
 if __name__ == "__main__":
     unittest.main()

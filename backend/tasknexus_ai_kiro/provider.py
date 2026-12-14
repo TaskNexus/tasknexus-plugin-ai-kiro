@@ -35,6 +35,8 @@ _TOOL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_@*?./:\-]+$")
 _TRUE_STRINGS = ("1", "true", "yes", "on")
 _FALSE_STRINGS = ("", "0", "false", "no", "off")
 _ANSI_PATTERN = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
+_HTTPS_URL_PATTERN = re.compile(r"https://[^\s<>\"'`\x00-\x1f]+")
+_DEVICE_CODE_PATTERN = re.compile(r"\b([A-Z0-9]{4,5}-[A-Z0-9]{4,5})\b")
 # Kiro CLI 的 stderr 混有大量 KAS 启动日志和 Node 的实验特性警告，报错时去掉这些噪音。
 _STDERR_NOISE_PATTERNS = (
     re.compile(r"^\[(?:INFO|DEBUG|TRACE)\]\s"),
@@ -64,6 +66,48 @@ _METADATA: dict[str, Any] = {
         },
     ],
     "secret_env_keys": ["KIRO_API_KEY"],
+    "auth": {
+        "modes": ["browser_oauth", "api_key"],
+        "default_mode": "browser_oauth",
+        "browser_login": {
+            "supported": True,
+            "flow": "device_code",
+            "label": "Kiro 设备码浏览器登录",
+            "description": "在 Runner 容器中运行 kiro-cli login --use-device-flow，在浏览器中打开验证链接并输入设备码完成登录。",
+            "input_placeholder": "",
+            "supports_status": True,
+            "supports_logout": True,
+            "options": [
+                {
+                    "key": "license",
+                    "label": "账号许可类型",
+                    "type": "select",
+                    "default": "free",
+                    "choices": [
+                        {"value": "free", "label": "免费账号（Builder ID / Google / GitHub）"},
+                        {"value": "pro", "label": "企业账号（IAM Identity Center）"},
+                    ],
+                    "description": "对应 --license 参数。",
+                },
+                {
+                    "key": "identity_provider",
+                    "label": "Identity Provider URL（企业版选填）",
+                    "type": "text",
+                    "default": "",
+                    "placeholder": "https://<start-url>.awsapps.com/start",
+                    "description": "选择企业账号（pro）时填写。",
+                },
+                {
+                    "key": "region",
+                    "label": "AWS 区域（企业版选填）",
+                    "type": "text",
+                    "default": "",
+                    "placeholder": "us-east-1",
+                    "description": "选择企业账号（pro）时填写。",
+                },
+            ],
+        },
+    },
     "option_fields": [
         {
             "key": "trust_all_tools",
@@ -211,6 +255,76 @@ class KiroProvider:
 
     def build_version_command(self, executable: str) -> list[str]:
         return [str(executable or DEFAULT_EXECUTABLE), "--version"]
+
+    def build_auth_login_command(self, executable: str, login_options: dict | None = None) -> dict:
+        options = login_options if isinstance(login_options, dict) else {}
+        license_type = str(options.get("license") or "free").strip()
+        if license_type not in ("free", "pro"):
+            raise ValueError(f"不支持的 Kiro 许可类型：{license_type}")
+        argv = [str(executable or DEFAULT_EXECUTABLE), "login", "--use-device-flow", "--license", license_type]
+        if license_type == "pro":
+            idp = str(options.get("identity_provider") or "").strip()
+            region = str(options.get("region") or "").strip()
+            if idp:
+                if not idp.startswith("https://") or any(ch in idp for ch in "\r\n\x00 "):
+                    raise ValueError("Identity Provider URL 必须是合法的 https:// 地址。")
+                argv += ["--identity-provider", idp]
+            if region:
+                if not re.match(r"^[a-z0-9-]+$", region):
+                    raise ValueError(f"AWS 区域格式不合法：{region}")
+                argv += ["--region", region]
+        return {"argv": argv, "use_pty": True, "flow": "device_code"}
+
+    def parse_auth_output(self, output: str) -> dict:
+        cleaned = _strip_ansi(output)
+        auth_url = ""
+        for match in _HTTPS_URL_PATTERN.finditer(cleaned):
+            auth_url = match.group(0).rstrip(".,;:!?)]}'\"")
+            break
+        code_match = _DEVICE_CODE_PATTERN.search(cleaned)
+        return {
+            "auth_url": auth_url,
+            "user_code": code_match.group(1) if code_match else "",
+            "needs_input": False,
+            "input_prompt": "",
+            "hint": "打开设备验证链接并输入一次性验证码完成授权，完成后将自动结束。",
+        }
+
+    def build_auth_status_command(self, executable: str) -> list[str]:
+        return [str(executable or DEFAULT_EXECUTABLE), "whoami", "--format", "json"]
+
+    def parse_auth_status(self, return_code: int, stdout: str, stderr: str) -> dict:
+        cleaned = _strip_ansi(stdout).strip()
+        try:
+            payload = json.loads(cleaned) if cleaned else {}
+        except ValueError:
+            payload = {}
+        if return_code == 0 and isinstance(payload, dict) and payload:
+            account = str(
+                payload.get("email")
+                or payload.get("username")
+                or payload.get("account")
+                or payload.get("profile")
+                or ""
+            ).strip()
+            return {
+                "logged_in": True,
+                "auth_method": "browser_oauth",
+                "account": account,
+                "detail": str(payload.get("provider") or payload.get("region") or ""),
+                "error": "",
+            }
+        detail = _clean_stderr(f"{stdout or ''}\n{stderr or ''}")
+        return {
+            "logged_in": return_code == 0,
+            "auth_method": "browser_oauth" if return_code == 0 else "none",
+            "account": "",
+            "detail": detail[:300],
+            "error": "",
+        }
+
+    def build_auth_logout_command(self, executable: str) -> list[str]:
+        return [str(executable or DEFAULT_EXECUTABLE), "logout"]
 
     def build_list_models_command(self, executable: str) -> list[str]:
         return [
