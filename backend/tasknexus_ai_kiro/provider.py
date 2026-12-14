@@ -50,6 +50,9 @@ _METADATA: dict[str, Any] = {
     "supports_native_session": True,
     "supports_model_override": True,
     "supports_dynamic_mcp": False,
+    "supported_presets": {
+        "execution_mode": ["read_only", "workspace_edit", "auto"],
+    },
     "suggested_models": ["auto", "claude-sonnet-5.5", "claude-opus-5.5", "claude-haiku-5.5"],
     "credential_fields": [
         {
@@ -66,6 +69,7 @@ _METADATA: dict[str, Any] = {
             "key": "trust_all_tools",
             "label": "信任所有工具",
             "type": "bool",
+            "scope": "runtime",
             "default": False,
             "dangerous": True,
             "description": (
@@ -78,6 +82,7 @@ _METADATA: dict[str, Any] = {
             "key": "trust_tools",
             "label": "信任的工具",
             "type": "string",
+            "scope": "runtime",
             "default": "",
             # 信任 run_command / write 这类工具等于放开执行命令和写文件，非空即视为危险
             "dangerous": True,
@@ -173,6 +178,18 @@ class KiroProvider:
 
     def get_metadata(self) -> dict:
         return copy.deepcopy(_METADATA)
+
+    def resolve_presets(self, presets: dict) -> dict:
+        resolved: dict[str, Any] = {}
+        execution_mode = str(presets.get("execution_mode") or "").strip()
+        if execution_mode == "read_only":
+            resolved["trust_all_tools"] = False
+            resolved["trust_tools"] = ""
+        elif execution_mode == "workspace_edit":
+            resolved["trust_all_tools"] = False
+        elif execution_mode == "auto":
+            resolved["trust_all_tools"] = True
+        return resolved
 
     def create_parse_state(self) -> dict:
         return {

@@ -98,6 +98,18 @@ class MetadataTests(unittest.TestCase):
         self.assertEqual(KiroProvider().build_version_command("/usr/local/bin/kiro-cli"), ["/usr/local/bin/kiro-cli", "--version"])
         self.assertEqual(KiroProvider().build_version_command(""), ["kiro-cli", "--version"])
 
+    def test_option_scope_and_presets(self):
+        provider = KiroProvider()
+        metadata = provider.get_metadata()
+        self.assertEqual(
+            {f["key"]: f["scope"] for f in metadata["option_fields"]},
+            {"trust_all_tools": "runtime", "trust_tools": "runtime"},
+        )
+        self.assertEqual(metadata["supported_presets"], {"execution_mode": ["read_only", "workspace_edit", "auto"]})
+        self.assertEqual(provider.resolve_presets({"execution_mode": "read_only"}), {"trust_all_tools": False, "trust_tools": ""})
+        self.assertEqual(provider.resolve_presets({"execution_mode": "workspace_edit"}), {"trust_all_tools": False})
+        self.assertEqual(provider.resolve_presets({"execution_mode": "auto"}), {"trust_all_tools": True})
+
 
 class BuildCommandTests(unittest.TestCase):
     def test_first_turn_uses_stdin(self):
